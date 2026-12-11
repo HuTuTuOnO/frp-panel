@@ -67,6 +67,11 @@ jobs:
       - name: Test SPA static routes
         run: go test ./biz/master -count=1
 
+      - name: Test Linux WireGuard remote routes
+        run: |
+          go test -c -o "$RUNNER_TEMP/wg.test" ./services/wg
+          sudo unshare --net "$RUNNER_TEMP/wg.test" -test.v -test.run '^Test(RemoteRoutes|SyncRemoteRoutes)$'
+
       - name: Compile server binaries
         run: bash ./build.sh
 

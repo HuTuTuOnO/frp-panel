@@ -71,6 +71,13 @@ func (w *wireGuard) resetRunCtxLocked() {
 	w.ctx, w.cancel = w.parentCtx.CopyWithCancel()
 }
 
+func (w *wireGuard) syncRemoteRoutesLocked() error {
+	if !w.running || w.useGvisorNet {
+		return nil
+	}
+	return syncRemoteRoutes(w.ifce)
+}
+
 // Start implements WireGuard.
 func (w *wireGuard) Start() error {
 	w.Lock()
@@ -139,6 +146,9 @@ func (w *wireGuard) Start() error {
 
 	log.Infof("Started service done for iface '%s'", w.ifce.GetInterfaceName())
 	w.running = true
+	if err := w.syncRemoteRoutesLocked(); err != nil {
+		log.WithError(err).Warn("sync remote routes after start")
+	}
 	started = true
 
 	go w.pingProber.run(w.ctx.Done(), ReportInterval)
@@ -239,7 +249,7 @@ func (w *wireGuard) AddPeer(peer *defs.WireGuardPeerConfig) error {
 	// 补齐本节点可连接的常驻 peer（若目录里有基础信息）
 	w.onPeersChangedLocked("after AddPeer")
 
-	return nil
+	return w.syncRemoteRoutesLocked()
 }
 
 // GenWGConfig implements WireGuard.
@@ -340,7 +350,7 @@ func (w *wireGuard) RemovePeer(peerNameOrPk string) error {
 	// 移除后也补齐其他可连接 peer（若目录里有基础信息）
 	w.onPeersChangedLocked("after RemovePeer")
 
-	return nil
+	return w.syncRemoteRoutesLocked()
 }
 
 // UpdatePeer implements WireGuard.
@@ -380,7 +390,7 @@ func (w *wireGuard) UpdatePeer(peer *defs.WireGuardPeerConfig) error {
 	// 更新后补齐常驻 peer（若目录里有基础信息）
 	w.onPeersChangedLocked("after UpdatePeer")
 
-	return nil
+	return w.syncRemoteRoutesLocked()
 }
 
 func (w *wireGuard) PatchPeers(newPeers []*defs.WireGuardPeerConfig) (*app.WireGuardDiffPeersResponse, error) {
@@ -447,7 +457,9 @@ func (w *wireGuard) PatchPeers(newPeers []*defs.WireGuardPeerConfig) (*app.WireG
 	}
 
 	if len(addPeers) == 0 && len(updatePeers) == 0 && len(removePeers) == 0 {
-		return resp, nil
+		w.Lock()
+		defer w.Unlock()
+		return resp, w.syncRemoteRoutesLocked()
 	}
 
 	w.Lock()
@@ -494,7 +506,7 @@ func (w *wireGuard) PatchPeers(newPeers []*defs.WireGuardPeerConfig) (*app.WireG
 	// PatchPeers 后再次补齐（主要覆盖：adjs 先于 peers 变化、且目录已有信息的场景）
 	w.onPeersChangedLocked("after PatchPeers")
 
-	return resp, nil
+	return resp, w.syncRemoteRoutesLocked()
 }
 
 // appendPeerUpdate 在主动转被动或切换传输时重建 peer，清除旧端点与握手会话。
