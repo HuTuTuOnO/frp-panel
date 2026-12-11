@@ -64,6 +64,9 @@ func configureLinkAddress(ifaceName, localAddr string, mtu int, log *logrus.Entr
 		return errors.Join(fmt.Errorf("bring up iface '%s' via netlink", ifaceName), err)
 	}
 
+	if err := ensureRemoteRouteProtocol("/etc/iproute2/rt_protos.d"); err != nil {
+		log.WithError(err).Warn("cannot register iproute2 protocol name frppanel; routes still use proto 242")
+	}
 	log.Infof("Iface '%s' up via netlink.", ifaceName)
 	return nil
 }

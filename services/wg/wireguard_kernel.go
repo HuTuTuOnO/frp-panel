@@ -89,6 +89,13 @@ func (k *kernelWireGuard) resetRunCtxLocked() {
 	k.ctx, k.cancel = k.parentCtx.CopyWithCancel()
 }
 
+func (k *kernelWireGuard) syncRemoteRoutesLocked() error {
+	if !k.running {
+		return nil
+	}
+	return syncRemoteRoutes(k.ifce)
+}
+
 func (k *kernelWireGuard) Start() error {
 	k.Lock()
 	defer k.Unlock()
@@ -132,6 +139,9 @@ func (k *kernelWireGuard) Start() error {
 	k.relayCap = relayCap
 
 	k.running = true
+	if err := k.syncRemoteRoutesLocked(); err != nil {
+		log.WithError(err).Warn("sync remote routes after start")
+	}
 	go k.pingProber.run(k.ctx.Done(), ReportInterval)
 	log.Infof("kernel wireguard %s started", k.ifce.GetInterfaceName())
 	return nil
@@ -239,7 +249,7 @@ func (k *kernelWireGuard) AddPeer(peer *defs.WireGuardPeerConfig) error {
 
 	k.ifce.Peers = append(k.ifce.Peers, peer.WireGuardPeerConfig)
 	k.indexPeerDirectoryLocked(peerCfg)
-	return nil
+	return k.syncRemoteRoutesLocked()
 }
 
 // RemovePeer implements app.WireGuard. 语义同 embedded RemovePeer(wireguard.go:210-262)：
@@ -274,7 +284,7 @@ func (k *kernelWireGuard) RemovePeer(peerNameOrPk string) error {
 	k.ifce.Peers = newPeers
 	k.deletePeerDirectoryLocked(removedPeer)
 	cleanupStalePreconnectIDs(k.ifce, k.preconnectPeers)
-	return nil
+	return k.syncRemoteRoutesLocked()
 }
 
 // GetPeer implements app.WireGuard. 与 embedded GetPeer(wireguard.go)逐行同构。
@@ -322,7 +332,7 @@ func (k *kernelWireGuard) UpdatePeer(peer *defs.WireGuardPeerConfig) error {
 	}
 	k.ifce.Peers = newPeers
 	k.indexPeerDirectoryLocked(peerCfg)
-	return nil
+	return k.syncRemoteRoutesLocked()
 }
 
 // ListPeers implements app.WireGuard. 与 embedded ListPeers(wireguard.go)逐行同构。
@@ -367,7 +377,9 @@ func (k *kernelWireGuard) PatchPeers(newPeers []*defs.WireGuardPeerConfig) (*app
 
 	resp := &app.WireGuardDiffPeersResponse{AddPeers: addPeers, RemovePeers: removePeers}
 	if len(addPeers)+len(updatePeers)+len(removePeers) == 0 {
-		return resp, nil
+		k.Lock()
+		defer k.Unlock()
+		return resp, k.syncRemoteRoutesLocked()
 	}
 
 	cfg := wgtypes.Config{}
@@ -400,7 +412,7 @@ func (k *kernelWireGuard) PatchPeers(newPeers []*defs.WireGuardPeerConfig) (*app
 	k.ifce.Peers = newPBPeers
 	cleanupStalePreconnectIDs(k.ifce, k.preconnectPeers)
 
-	return resp, nil
+	return resp, k.syncRemoteRoutesLocked()
 }
 
 // snapshotPeerDirectoryPeers 在读锁下把 peerDirectory 的值拷贝成 peer 切片。
