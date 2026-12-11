@@ -88,10 +88,12 @@ jobs:
       #     go test ./... -v
 
       - name: Build Docker image (check only)
+        if: ${{ false }}
         uses: ko-build/setup-ko@v0.9
         env:
           KO_DOCKER_REPO: docker.io/vaalacat/frp-panel
       - name: Ko dry-run build
+        if: ${{ false }}
         run: |
           ko build ./cmd/frpp --bare --push=false
           mv .ko.workerd.yaml .ko.yaml

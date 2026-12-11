@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 jobs:
   build-static:
+    if: ${{ false }}
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ github.ref_name }}

@@ -51,10 +51,13 @@ jobs:
           files: |
             dist/*
       - name: Setup ko
+        if: ${{ false }}
         uses: ko-build/setup-ko@v0.9
         env:
           KO_DOCKER_REPO: docker.io/vaalacat/frp-panel
-      - env:
+      - name: Publish Docker image
+        if: ${{ false }}
+        env:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
