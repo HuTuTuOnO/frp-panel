@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/vishvananda/netlink"
@@ -15,6 +18,50 @@ import (
 
 // 使用独立的路由协议号识别 Agent 安装的路由，避免撤销管理员手工添加的路由。
 const remoteRouteProtocol = 242
+
+// iproute2 通过 rt_protos.d 显示和解析协议名，内核始终使用数值。
+func ensureRemoteRouteProtocol(dir string) error {
+	path := filepath.Join(dir, "frppanel.conf")
+	data := fmt.Sprintf("%d frppanel\n", remoteRouteProtocol)
+	contents, err := os.ReadFile(path)
+	if err == nil {
+		if strings.TrimSpace(string(contents)) != strings.TrimSpace(data) {
+			return fmt.Errorf("unexpected protocol mapping in %s, expected %q", path, strings.TrimSpace(data))
+		}
+		return nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	// 写完整后再发布；多个接口并发启动时避免覆盖现有文件。
+	file, err := os.CreateTemp(dir, ".frppanel-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.WriteString(data)
+	if err == nil {
+		err = file.Chmod(0644)
+	}
+	if err = errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	if err := os.Link(file.Name(), path); errors.Is(err, os.ErrExist) {
+		contents, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(string(contents)) == strings.TrimSpace(data) {
+			return nil
+		}
+		return fmt.Errorf("conflicting protocol mapping in %s", path)
+	} else {
+		return err
+	}
+}
 
 func remoteRoutes(ifce *defs.WireGuardConfig) (map[netip.Prefix]struct{}, error) {
 	local, err := netip.ParsePrefix(ifce.GetLocalAddress())

@@ -70,7 +70,7 @@ jobs:
       - name: Test Linux WireGuard remote routes
         run: |
           go test -c -o "$RUNNER_TEMP/wg.test" ./services/wg
-          sudo unshare --net "$RUNNER_TEMP/wg.test" -test.v -test.run '^Test(RemoteRoutes|SyncRemoteRoutes)$'
+          sudo unshare --net "$RUNNER_TEMP/wg.test" -test.v -test.run '^Test(RemoteRouteProtocol|RemoteRoutes|SyncRemoteRoutes)$'
 
       - name: Compile server binaries
         run: bash ./build.sh

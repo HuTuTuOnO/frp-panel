@@ -4,6 +4,8 @@ package wg
 
 import (
 	"net/netip"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/VaalaCat/frp-panel/defs"
@@ -12,6 +14,21 @@ import (
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 )
+
+func TestRemoteRouteProtocol(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "rt_protos.d")
+	require.NoError(t, ensureRemoteRouteProtocol(dir))
+	require.NoError(t, ensureRemoteRouteProtocol(dir))
+	path := filepath.Join(dir, "frppanel.conf")
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, "242 frppanel\n", string(data))
+	require.NoError(t, os.WriteFile(path, []byte("242 other\n"), 0644))
+	require.Error(t, ensureRemoteRouteProtocol(dir))
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, "242 other\n", string(data))
+}
 
 func TestRemoteRoutes(t *testing.T) {
 	cfg := &defs.WireGuardConfig{WireGuardConfig: &pb.WireGuardConfig{
